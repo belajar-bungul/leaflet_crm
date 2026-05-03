@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Client Action -->
+    <record id="action_ara_crm_maps_dashboard" model="ir.actions.client">
+        <field name="name">CRM Maps Dashboard</field>
+        <field name="tag">ara_crm_maps_dashboard_action</field>
+        <field name="target">main</field>
+    </record>
+
+    <!-- Menu Item -->
+    <menuitem id="menu_ara_crm_maps_dashboard" 
+              name="CRM Maps Dashboard"
+              parent="crm.crm_menu_root"
+              action="action_ara_crm_maps_dashboard"
+              sequence="1"
+              groups="base.group_user"/>
+</odoo>

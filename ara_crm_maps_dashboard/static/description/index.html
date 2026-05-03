@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ARA CRM Maps Dashboard | Visual Intelligence for Your Sales Pipeline</title>
+    <meta name="description" content="Transform your Odoo CRM with interactive mapping. See all leads and opportunities on a live map, filter by region, stage, or salesperson. Boost your sales team efficiency with geospatial intelligence.">
+    <meta name="keywords" content="Odoo CRM, CRM Maps, Lead Management, Sales Dashboard, Geographic CRM, Odoo Module">
+    
+    <!-- Bootstrap 5 CSS + Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    
+    <!-- Leaflet.js for Maps -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #f8fafc 0%, #eef2f6 100%);
+        }
+        
+        /* Header Gradient dengan efek modern */
+        .gradient-header {
+            background: linear-gradient(105deg, #0b1120 0%, #1a1a3e 50%, #0f172a 100%);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .gradient-header::after {
+            content: "📍";
+            position: absolute;
+            bottom: -30px;
+            right: -20px;
+            font-size: 180px;
+            opacity: 0.06;
+            pointer-events: none;
+        }
+        
+        .badge-soft {
+            background: rgba(59,130,246,0.15);
+            backdrop-filter: blur(2px);
+            border: 1px solid rgba(59,130,246,0.3);
+        }
+        
+        .card-hover {
+            transition: all 0.3s ease-in-out;
+        }
+        
+        .card-hover:hover {
+            transform: translateY(-6px);
+            box-shadow: 0 1.5rem 2.5rem rgba(0,0,0,0.1) !important;
+        }
+        
+        .feature-icon-circle {
+            width: 52px;
+            height: 52px;
+            background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+            border-radius: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+            color: #667eea !important;
+        }
+        
+        /* Map Container */
+        #crm-lead-map {
+            height: 550px;
+            width: 100%;
+            border-radius: 20px;
+            z-index: 1;
+        }
+        
+        /* Filter Panel */
+        .filter-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 1000;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+            min-width: 320px;
+            max-width: 380px;
+        }
+        
+        .filter-header {
+            padding: 15px 18px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 16px 16px 0 0;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: white !important;
+        }
+        
+        .filter-header * {
+            color: white !important;
+        }
+        
+        .filter-content {
+            padding: 18px;
+            display: none;
+            background: white;
+            border-radius: 0 0 16px 16px;
+        }
+        
+        /* Bottom Panel */
+        .bottom-panel {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            z-index: 1000;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            background: rgba(255,255,255,0.95);
+            padding: 10px 20px;
+            border-radius: 50px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+            backdrop-filter: blur(10px);
+        }
+        
+        .legend-dot {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        .legend-dot.won { background-color: #28a745; box-shadow: 0 0 5px #28a745; }
+        .legend-dot.open { background-color: #007bff; box-shadow: 0 0 5px #007bff; }
+        .legend-dot.lost { background-color: #dc3545; box-shadow: 0 0 5px #dc3545; }
+        
+        /* Search Results */
+        .search-results {
+            max-height: 280px;
+            overflow-y: auto;
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            display: none;
+            margin-top: 10px;
+            background: white;
+        }
+        
+        .search-result-item {
+            padding: 12px;
+            cursor: pointer;
+            border-bottom: 1px solid #f0f0f0;
+            transition: all 0.2s;
+        }
+        
+        .search-result-item:hover {
+            background: linear-gradient(135deg, #667eea10 0%, #764ba210 100%);
+        }
+        
+        /* Stats Cards */
+        .stats-card {
+            background: white;
+            border-radius: 20px;
+            padding: 20px;
+            text-align: center;
+            transition: all 0.3s;
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+        
+        .stats-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+        
+        .pricing-card {
+            background: white;
+            border-radius: 24px;
+            padding: 30px;
+            text-align: center;
+            transition: all 0.3s;
+            border: 1px solid #e0e0e0;
+        }
+        
+        .pricing-card.featured {
+            border: 2px solid #667eea;
+            transform: scale(1.02);
+            box-shadow: 0 20px 40px rgba(102,126,234,0.2);
+        }
+        
+        .pricing-price {
+            font-size: 48px;
+            font-weight: 800;
+            color: #667eea;
+        }
+        
+        .btn-gradient {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            color: white !important;
+            padding: 12px 30px;
+            border-radius: 40px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        
+        .btn-gradient:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(102,126,234,0.4);
+        }
+        
+        .btn-outline-gradient {
+            background: transparent;
+            border: 2px solid #667eea;
+            color: #667eea !important;
+            padding: 10px 28px;
+            border-radius: 40px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        
+        .btn-outline-gradient:hover {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white !important;
+            border-color: transparent;
+        }
+        
+        @media (max-width: 768px) {
+            .filter-panel {
+                min-width: 280px;
+                top: 10px;
+                left: 10px;
+            }
+            .bottom-panel {
+                flex-wrap: wrap;
+                padding: 8px 15px;
+                gap: 8px;
+                right: 10px;
+                bottom: 10px;
+                font-size: 12px;
+            }
+            #crm-lead-map {
+                height: 450px;
+            }
+            .pricing-card.featured {
+                transform: scale(1);
+            }
+        }
+        
+        footer {
+            background: #0f172a !important;
+        }
+        
+        footer * {
+            color: #94a3b8 !important;
+        }
+        
+        footer h5, footer .text-white {
+            color: #ffffff !important;
+        }
+        
+        .testimonial-card {
+            background: white;
+            border-radius: 20px;
+            padding: 25px;
+            border: 1px solid #e0e0e0;
+        }
+        
+        .rating-stars {
+            color: #ffc107;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Header Section - Hero -->
+<header class="gradient-header text-white py-5">
+    <div class="container py-4">
+        <div class="row align-items-center">
+            <div class="col-lg-7 text-center text-lg-start">
+                <span class="badge bg-primary text-white px-4 py-2 rounded-pill mb-4 d-inline-flex align-items-center gap-2">
+                    <i class="bi bi-graph-up"></i> Odoo Native Integration | Maps
+                </span>
+                <h1 class="display-4 fw-bold mb-3">ARA CRM Lead Maps <br><span style="background: linear-gradient(135deg, #a855f7, #3b82f6); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Dashboard</span></h1>
+                <p style="color: #000000 !important; opacity: 0.7;">Visualize your entire sales pipeline on an interactive map. Turn location data into actionable sales intelligence.</p>
+
+            </div>
+
+        </div>
+    </div>
+</header>
+
+<main>
+
+
+    <!-- Interactive Map Demo Section -->
+    <div class="container mt-5" id="demo-section">
+        
+        <div class="card border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="card-header bg-white border-0 pt-4 px-4">
+                <div class="d-flex align-items-center gap-3 flex-wrap">
+                    <div class="bg-primary bg-opacity-10 p-3 rounded-3">
+                        <i class="bi bi-map-fill text-primary fs-2"></i>
+                    </div>
+                    <div>
+                        <h3 class="fw-bold mb-1">How To Use?</h3>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div class="row justify-content-center">
+                        <div class="col-md-10 col-lg-10">
+                            <div class="video-wrapper">
+                                <video id="tutorialVideo" controls preload="metadata" class="w-100 rounded-3">
+                                    <source src="tutor.mp4" type="video/mp4">
+                                    Your browser does not support the video tag. Please ensure tutor.mp4 is in the same directory.
+                                </video>
+                            </div>
+                        </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Features Section -->
+    <div class="container mt-5 pt-4">
+        <div class="text-center mb-5">
+            <span class="badge bg-secondary bg-opacity-10 fw-semibold px-4 py-2 rounded-pill"><i class="bi bi-stars"></i> Powerful Features</span>
+            <h1 class="display-4 fw-bold mt-2">RIGHT CHOICE</h1>
+            <h2 class="display-6 fw-bold mt-2">To Choose ARA CRM Lead Maps Dashboard!</h2>
+            <p class="text-muted">Everything you need to transform your sales process with geospatial intelligence</p>
+        </div>
+        
+        <div class="row g-4">
+            <div class="col-md-6 col-lg-4">
+                <div class="card border-0 shadow-sm rounded-4 h-100 card-hover">
+                    <div class="card-body p-4">
+                        <div class="feature-icon-circle mb-3"><i class="bi bi-map-fill"></i></div>
+                        <h5 class="fw-bold">Interactive Map View</h5>
+                        <p class="text-muted">Full-featured Leaflet map with zoom, pan, and beautiful tile layers. Each lead marker shows real-time status with color coding.</p>
+                        <p class="text-muted">Leaflet.js (OpenStreetMap) – free, fast, no API key required.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+                <div class="card border-0 shadow-sm rounded-4 h-100 card-hover">
+                    <div class="card-body p-4">
+                        <div class="feature-icon-circle mb-3"><i class="bi bi-geo-alt-fill"></i></div>
+                        <h5 class="fw-bold">Smart Geocoding & Coordinate Extraction</h5>
+                        <p class="text-muted">Three ways to get coordinates:</p>
+                        <ul class="text-muted small">
+                            <li>📝 <strong>Paste & Extract:</strong> Copy any Google Maps URL → Paste → Coordinates auto-filled</li>
+                            <li>📍 <strong>Manual Entry:</strong> Set latitude/longitude directly</li>
+                            <li>🔗 <strong>Address Search:</strong> Click "Search on Google Maps" → Find location → Copy share URL → Auto-extract coords</li>
+                        </ul>
+                        <p class="text-muted fst-italic">✨ No complex setup. Just paste, done!</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+                <div class="card border-0 shadow-sm rounded-4 h-100 card-hover">
+                    <div class="card-body p-4">
+                        <div class="feature-icon-circle mb-3"><i class="bi bi-cursor-fill"></i></div>
+                        <h5 class="fw-bold">Rich Lead Popups</h5>
+                        <p class="text-muted">Click any marker to see lead details: probability, stage, salesperson, and direct link to Odoo form view.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+                <div class="card border-0 shadow-sm rounded-4 h-100 card-hover">
+                    <div class="card-body p-4">
+                        <div class="feature-icon-circle mb-3"><i class="bi bi-funnel-fill"></i></div>
+                        <h5 class="fw-bold">Smart Filtering</h5>
+                        <p class="text-muted">Filter leads by stage, salesperson, status, or search by name. Instant updates without page refresh.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+                <div class="card border-0 shadow-sm rounded-4 h-100 card-hover">
+                    <div class="card-body p-4">
+                        <div class="feature-icon-circle mb-3"><i class="bi bi-speedometer2"></i></div>
+                        <h5 class="fw-bold">Route Optimization</h5>
+                        <p class="text-muted">Plan efficient sales visits by visualizing lead clusters. Reduce travel time and increase productivity.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+                <div class="card border-0 shadow-sm rounded-4 h-100 card-hover">
+                    <div class="card-body p-4">
+                        <div class="feature-icon-circle mb-3"><i class="bi bi-graph-up"></i></div>
+                        <h5 class="fw-bold">Analytics Dashboard</h5>
+                        <p class="text-muted">Real-time statistics: total leads, mapped locations, win rate, and average probability.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+<br/>
+<br/>
+
+<!-- Footer -->
+<footer class="bg-dark text-white-50 pt-5 pb-4">
+    <div class="container">
+        <div class="row">
+            <div class="col-md-4 mb-4">
+                <h5 class="text-white mb-3">ARA SOFT</h5>
+                <p class="small">Innovative Odoo solutions for modern businesses. We specialize in custom modules, migration, and Odoo optimization.</p>
+                
+            </div>
+            
+        </div>
+        <hr class="mt-4 opacity-25">
+        <div class="text-center small">
+            <i class="bi bi-pin-map-fill me-1"></i> ARA CRM Maps Dashboard v1.0 | Powered by Leaflet.js | © 2026 ARA SOFT
+        </div>
+    </div>
+</footer>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    // Sample CRM Lead Data (Indonesia-based for realistic demo)
+    const sampleLeads = [
+        { id: 1, name: "PT Maju Jaya Corp", partner_name: "PT Maju Jaya", contact_name: "Budi Santoso", mobile: "081234567890", salesperson: "Andi Wijaya", stage: "Qualification", probability: 75, status: "open", latitude: -6.2088, longitude: 106.8456, city: "Jakarta" },
+        { id: 2, name: "CV Digital Nusantara", partner_name: "CV Digital Nusantara", contact_name: "Siti Aisyah", mobile: "081234567891", salesperson: "Budi Prasetyo", stage: "Proposal", probability: 60, status: "open", latitude: -7.2575, longitude: 112.7521, city: "Surabaya" },
+        { id: 3, name: "PT Teknologi Inovasi", partner_name: "PT Teknologi Inovasi", contact_name: "Agus Wijaya", mobile: "081234567892", salesperson: "Andi Wijaya", stage: "Negotiation", probability: 90, status: "won", latitude: -6.9147, longitude: 107.6098, city: "Bandung" },
+        { id: 4, name: "Toko Makmur Sentosa", partner_name: "Toko Makmur Sentosa", contact_name: "Eko Prasetyo", mobile: "081234567893", salesperson: "Citra Dewi", stage: "New Lead", probability: 20, status: "open", latitude: -7.7956, longitude: 110.3695, city: "Yogyakarta" },
+        { id: 5, name: "PT Sarana Jaya Abadi", partner_name: "PT Sarana Jaya Abadi", contact_name: "Rina Kartika", mobile: "081234567894", salesperson: "Budi Prasetyo", stage: "Lost", probability: 10, status: "lost", latitude: -6.9932, longitude: 110.4203, city: "Semarang" },
+        { id: 6, name: "CV Karya Mandiri", partner_name: "CV Karya Mandiri", contact_name: "Dedi Hermawan", mobile: "081234567895", salesperson: "Andi Wijaya", stage: "Qualification", probability: 45, status: "open", latitude: -6.4025, longitude: 106.7942, city: "Bogor" },
+        { id: 7, name: "PT Indo Boga Sukses", partner_name: "PT Indo Boga Sukses", contact_name: "Linda Susanti", mobile: "081234567896", salesperson: "Citra Dewi", stage: "Won", probability: 100, status: "won", latitude: -8.6705, longitude: 115.2126, city: "Bali" },
+        { id: 8, name: "UD Sumber Rezeki", partner_name: "UD Sumber Rezeki", contact_name: "Hendra Gunawan", mobile: "081234567897", salesperson: "Budi Prasetyo", stage: "Proposal", probability: 55, status: "open", latitude: 3.5952, longitude: 98.6722, city: "Medan" },
+        { id: 9, name: "PT Citra Abadi", partner_name: "PT Citra Abadi", contact_name: "Mega Putri", mobile: "081234567898", salesperson: "Andi Wijaya", stage: "Negotiation", probability: 85, status: "won", latitude: -5.1477, longitude: 119.4327, city: "Makassar" },
+        { id: 10, name: "CV Bina Usaha", partner_name: "CV Bina Usaha", contact_name: "Rizki Fadillah", mobile: "081234567899", salesperson: "Citra Dewi", stage: "New Lead", probability: 15, status: "open", latitude: 0.5071, longitude: 123.8858, city: "Gorontalo" },
+        { id: 11, name: "PT Mega Solusi", partner_name: "PT Mega Solusi", contact_name: "Wahyu Nugroho", mobile: "081234567900", salesperson: "Budi Prasetyo", stage: "Qualification", probability: 30, status: "lost", latitude: -0.7893, longitude: 113.9213, city: "Palangkaraya" },
+        { id: 12, name: "CV Rizki Barokah", partner_name: "CV Rizki Barokah", contact_name: "Nurul Hikmah", mobile: "081234567901", salesperson: "Andi Wijaya", stage: "Won", probability: 100, status: "won", latitude: -8.4095, longitude: 115.1889, city: "Denpasar" },
+    ];
+    
+    // State variables
+    let map;
+    let markers = [];
+    let selectedMarker = null;
+    let currentLeads = [...sampleLeads];
+    let filteredLeads = [...sampleLeads];
+    let isFilterMinimized = true;
+    
+    // DOM Elements
+    const totalLeadsEl = document.getElementById('total-leads');
+    const mappedLeadsEl = document.getElementById('mapped-leads');
+    const wonLeadsEl = document.getElementById('won-leads');
+    const avgProbabilityEl = document.getElementById('avg-probability');
+    
+    // Update stats
+    function updateStats() {
+        const total = currentLeads.length;
+        const mapped = currentLeads.filter(l => l.latitude && l.longitude).length;
+        const won = currentLeads.filter(l => l.status === 'won').length;
+        const avgProb = Math.round(currentLeads.reduce((sum, l) => sum + (l.probability || 0), 0) / total);
+        
+        totalLeadsEl.textContent = total;
+        mappedLeadsEl.textContent = mapped;
+        wonLeadsEl.textContent = won;
+        avgProbabilityEl.textContent = `${avgProb}%`;
+    }
+    
+    // Update stage and salesperson filters
+    function updateFilters() {
+        const stageFilter = document.getElementById('stage-filter');
+        const salespersonFilter = document.getElementById('salesperson-filter');
+        const leadSelect = document.getElementById('lead-select');
+        
+        if (stageFilter) {
+            const stages = [...new Set(currentLeads.map(l => l.stage).filter(s => s))];
+            stageFilter.innerHTML = '<option value="">-- All Stages --</option>';
+            stages.forEach(stage => {
+                const option = document.createElement('option');
+                option.value = stage;
+                option.textContent = stage;
+                stageFilter.appendChild(option);
+            });
+        }
+        
+        if (salespersonFilter) {
+            const salespersons = [...new Set(currentLeads.map(l => l.salesperson).filter(s => s))];
+            salespersonFilter.innerHTML = '<option value="">-- All Salespersons --</option>';
+            salespersons.forEach(person => {
+                const option = document.createElement('option');
+                option.value = person;
+                option.textContent = person;
+                salespersonFilter.appendChild(option);
+            });
+        }
+        
+        if (leadSelect) {
+            leadSelect.innerHTML = '<option value="">-- All Leads --</option>';
+            currentLeads.forEach(lead => {
+                const option = document.createElement('option');
+                option.value = lead.id;
+                option.textContent = `${lead.name} ${lead.latitude ? '📍' : '⚠️'}`;
+                leadSelect.appendChild(option);
+            });
+        }
+    }
+    
+    // Update map markers
+    function updateMapMarkers() {
+        if (!map) return;
+        
+        markers.forEach(marker => map.removeLayer(marker));
+        markers = [];
+        
+        filteredLeads.forEach(lead => {
+            if (lead.latitude && lead.longitude) {
+                let markerColor = '#007bff';
+                if (lead.status === 'won') markerColor = '#28a745';
+                else if (lead.status === 'lost') markerColor = '#dc3545';
+                
+                const customIcon = L.divIcon({
+                    html: `<div style="background-color: ${markerColor}; width: 14px; height: 14px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>`,
+                    iconSize: [20, 20],
+                    className: 'custom-marker'
+                });
+                
+                const marker = L.marker([lead.latitude, lead.longitude], { icon: customIcon }).addTo(map);
+                
+                const statusBadge = lead.status === 'won' ? '🏆 Won' : (lead.status === 'lost' ? '❌ Lost' : '🔵 Open');
+                const statusColor = lead.status === 'won' ? '#28a745' : (lead.status === 'lost' ? '#dc3545' : '#007bff');
+                
+                const popupContent = `
+                    <div style="min-width: 260px; font-family: 'Inter', sans-serif;">
+                        <h6 style="margin: 0 0 10px 0; color: #2c3e50;">
+                            <strong>${lead.name}</strong>
+                            <span style="display: inline-block; background: ${statusColor}; color: white; padding: 2px 8px; border-radius: 20px; font-size: 11px; margin-left: 8px;">${statusBadge}</span>
+                        </h6>
+                        ${lead.partner_name ? `<div><i class="fas fa-building"></i> <strong>Customer:</strong> ${lead.partner_name}</div>` : ''}
+                        ${lead.contact_name ? `<div class="mt-1"><i class="fas fa-user"></i> <strong>Contact:</strong> ${lead.contact_name}</div>` : ''}
+                        ${lead.mobile ? `<div class="mt-1"><i class="fas fa-phone"></i> <strong>Mobile:</strong> ${lead.mobile}</div>` : ''}
+                        ${lead.salesperson ? `<div class="mt-1"><i class="fas fa-user-circle"></i> <strong>Salesperson:</strong> ${lead.salesperson}</div>` : ''}
+                        ${lead.stage ? `<div class="mt-1"><i class="fas fa-tasks"></i> <strong>Stage:</strong> ${lead.stage}</div>` : ''}
+                        ${lead.probability ? `<div class="mt-2">
+                            <strong>Probability:</strong>
+                            <div class="progress" style="height: 6px;"><div class="progress-bar bg-success" style="width: ${lead.probability}%"></div></div>
+                            <span class="small">${lead.probability}%</span>
+                        </div>` : ''}
+                        <div class="mt-2"><i class="fas fa-map-marker-alt"></i> <strong>City:</strong> ${lead.city || 'Unknown'}</div>
+                        <button class="btn btn-primary btn-sm w-100 mt-2" onclick="alert('Opening lead in Odoo: ${lead.name}')">
+                            <i class="fas fa-external-link-alt"></i> Open in Odoo
+                        </button>
+                    </div>
+                `;
+                
+                marker.bindPopup(popupContent, { maxWidth: 320 });
+                markers.push(marker);
+            }
+        });
+        
+        updateStats();
+    }
+    
+    // Apply filters
+    function applyFilters() {
+        const stageValue = document.getElementById('stage-filter')?.value || '';
+        const salespersonValue = document.getElementById('salesperson-filter')?.value || '';
+        const statusValue = document.getElementById('status-filter')?.value || '';
+        const showOnlyCoords = document.getElementById('show-only-coords-checkbox')?.checked || false;
+        
+        filteredLeads = currentLeads.filter(lead => {
+            if (stageValue && lead.stage !== stageValue) return false;
+            if (salespersonValue && lead.salesperson !== salespersonValue) return false;
+            if (statusValue && lead.status !== statusValue) return false;
+            if (showOnlyCoords && !lead.latitude) return false;
+            return true;
+        });
+        
+        updateMapMarkers();
+        
+        const visibleOnMap = filteredLeads.filter(l => l.latitude && l.longitude).length;
+        if (filteredLeads.length > 0) {
+            const msg = `Showing ${filteredLeads.length} leads (${visibleOnMap} on map)`;
+            console.log(msg);
+        }
+    }
+    
+    // Reset filters
+    function resetFilters() {
+        document.getElementById('stage-filter').value = '';
+        document.getElementById('salesperson-filter').value = '';
+        document.getElementById('status-filter').value = '';
+        document.getElementById('show-only-coords-checkbox').checked = false;
+        document.getElementById('lead-search-input').value = '';
+        document.getElementById('lead-select').value = '';
+        document.getElementById('lead-search-results').style.display = 'none';
+        
+        filteredLeads = [...currentLeads];
+        updateMapMarkers();
+    }
+    
+    // Search leads
+    function searchLeads(searchTerm) {
+        if (!searchTerm || !searchTerm.trim()) {
+            document.getElementById('lead-search-results').style.display = 'none';
+            return;
+        }
+        
+        const term = searchTerm.toLowerCase();
+        const results = currentLeads.filter(lead => 
+            lead.name.toLowerCase().includes(term) || 
+            (lead.partner_name && lead.partner_name.toLowerCase().includes(term))
+        );
+        
+        const resultsList = document.getElementById('lead-results-list');
+        const resultsDiv = document.getElementById('lead-search-results');
+        
+        if (resultsList) {
+            resultsList.innerHTML = '';
+            if (results.length > 0) {
+                results.forEach(lead => {
+                    const item = document.createElement('div');
+                    item.className = 'search-result-item';
+                    item.innerHTML = `
+                        <div>
+                            <strong>${lead.name}</strong>
+                            ${lead.partner_name ? `<div class="small text-muted">${lead.partner_name}</div>` : ''}
+                            <div class="small">${lead.city || 'Unknown'} ${lead.latitude ? '📍' : '⚠️ No coordinates'}</div>
+                        </div>
+                    `;
+                    item.onclick = () => {
+                        if (lead.latitude && lead.longitude) {
+                            map.flyTo([lead.latitude, lead.longitude], 13);
+                            resultsDiv.style.display = 'none';
+                            document.getElementById('lead-search-input').value = '';
+                        } else {
+                            alert(`Lead "${lead.name}" has no coordinates mapped yet.`);
+                        }
+                    };
+                    resultsList.appendChild(item);
+                });
+                resultsDiv.style.display = 'block';
+            } else {
+                resultsDiv.style.display = 'none';
+            }
+        }
+    }
+    
+    // Zoom to lead
+    function zoomToLead() {
+        const select = document.getElementById('lead-select');
+        const leadId = parseInt(select.value);
+        if (leadId) {
+            const lead = currentLeads.find(l => l.id === leadId);
+            if (lead && lead.latitude && lead.longitude) {
+                map.flyTo([lead.latitude, lead.longitude], 14);
+                select.value = '';
+            } else if (lead) {
+                alert(`Lead "${lead.name}" has no coordinates.`);
+            }
+        }
+    }
+    
+    // Toggle filter panel
+    function toggleFilter() {
+        const content = document.getElementById('filter-content');
+        const icon = document.getElementById('filter-icon');
+        if (isFilterMinimized) {
+            content.style.display = 'block';
+            icon.className = 'fas fa-chevron-up';
+        } else {
+            content.style.display = 'none';
+            icon.className = 'fas fa-chevron-down';
+        }
+        isFilterMinimized = !isFilterMinimized;
+    }
+    
+    // Initialize map
+    function initMap() {
+        map = L.map('crm-lead-map').setView([-2.5, 118.0], 5);
+        
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; CartoDB',
+            subdomains: 'abcd',
+            maxZoom: 19
+        }).addTo(map);
+        
+        L.control.scale({ metric: true, imperial: false }).addTo(map);
+        
+        updateFilters();
+        filteredLeads = [...currentLeads];
+        updateMapMarkers();
+    }
+    
+    // Event listeners
+    function setupEventListeners() {
+        document.getElementById('filter-header')?.addEventListener('click', toggleFilter);
+        document.getElementById('stage-filter')?.addEventListener('change', applyFilters);
+        document.getElementById('salesperson-filter')?.addEventListener('change', applyFilters);
+        document.getElementById('status-filter')?.addEventListener('change', applyFilters);
+        document.getElementById('show-only-coords-checkbox')?.addEventListener('change', applyFilters);
+        document.getElementById('reset-filters-btn')?.addEventListener('click', resetFilters);
+        document.getElementById('reset-default-view')?.addEventListener('click', () => map?.flyTo([-2.5, 118.0], 5));
+        document.getElementById('lead-select')?.addEventListener('change', zoomToLead);
+        document.getElementById('lead-search-input')?.addEventListener('input', (e) => searchLeads(e.target.value));
+    }
+    
+    // Scroll functions
+    function scrollToDemo() {
+        document.getElementById('demo-section')?.scrollIntoView({ behavior: 'smooth' });
+    }
+    
+    function scrollToPricing() {
+        document.getElementById('pricing-section')?.scrollIntoView({ behavior: 'smooth' });
+    }
+    
+    // Initialize on load
+    document.addEventListener('DOMContentLoaded', () => {
+        initMap();
+        setupEventListeners();
+    });
+</script>
+</body>
+</html>
