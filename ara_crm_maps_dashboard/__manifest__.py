@@ -50,4 +50,5 @@ ARA CRM Maps Dashboard is an innovative module that brings geographic visualizat
     'auto_install': False,
     'price' : 70.25,
     'currency' : 'USD'
+    'images': ['static/description/banner.gif'],
 }
